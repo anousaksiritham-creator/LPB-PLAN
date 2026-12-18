@@ -440,7 +440,7 @@ function App() {
           <canvas ref={canvas} />
         </div>
       )}
-      {grade < 3 && !orbit && (
+      {grade < 3 && (
         <>
           <ModelLayer
             {...{ id, grade, ev, heat }}
@@ -530,6 +530,7 @@ function App() {
       )}
       {orbit && (
         <Orbit
+          zoom={phone ? 1 : zoom}
           id={cut && split > 50 ? 20 : blend > 0.5 ? scenes[i + 1] : id}
           motion={motion}
           grade={grade}

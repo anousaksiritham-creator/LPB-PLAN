@@ -741,6 +741,40 @@ select {
 }
 .exploring header {
   padding: 6px 0;
+  color: var(--paper);
+}
+.exploring header::before {
+  content: "";
+  z-index: -1;
+  position: fixed;
+  inset: 0 0 auto;
+  height: 22vh;
+  pointer-events: none;
+  background: linear-gradient(#21140896, transparent);
+}
+.exploring header .outline {
+  border-color: #f2efe8bb;
+}
+.exploring header button:hover {
+  color: #f5d6a4;
+}
+.exploring header .outline:hover {
+  color: var(--teak);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .orbitBar,
+  .exploring .hint,
+  .exploring header::before {
+    animation: revealControls 0.55s ease both;
+  }
+  @keyframes revealControls {
+    from {
+      opacity: 0;
+    }
+    to {
+      opacity: 1;
+    }
+  }
 }
 .exploring .scroll {
   visibility: hidden;
@@ -780,12 +814,19 @@ select {
 }
 .exploring .location,
 .exploring nav,
-.exploring .caption,
 .exploring .pins,
 .exploring .wipe,
-.exploring .tag,
-.exploring .hero {
+.exploring .tag {
   display: none;
+}
+.exploring .hero,
+.exploring .caption,
+.exploring .before {
+  opacity: 0 !important;
+  visibility: hidden;
+  transition:
+    opacity 0.42s ease,
+    visibility 0s 0.42s;
 }
 @media (max-width: 760px) {
   .enter {

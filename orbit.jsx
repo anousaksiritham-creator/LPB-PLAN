@@ -1,8 +1,10 @@
+import { materialFor, illuminate, surroundings } from "./finishes";
 import React, { useRef, useEffect, useState } from "react";
 import * as T from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { DRACOLoader } from "three/addons/loaders/DRACOLoader.js";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
+import { url } from "./stage";
 import views from "./cameras.json";
 
 let pending;
@@ -13,7 +15,7 @@ function getHouse() {
       .setWorkerLimit(2);
     const loader = new GLTFLoader().setDRACOLoader(decoder);
     pending = loader
-      .loadAsync(window.houseFiles?.model || "house.glb")
+      .loadAsync(window.houseFiles?.model || "house.glb?v=light2")
       .then((asset) => asset.scene)
       .catch((error) => {
         pending = null;
@@ -39,24 +41,20 @@ function viewer(canvas, house, id, motion, settings, still = false) {
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = T.PCFShadowMap;
   renderer.shadowMap.autoUpdate = false;
-  const camera = new T.PerspectiveCamera(40, 1, 0.035, 150);
+  const camera = new T.PerspectiveCamera(40, 1, 0.078, 220);
   let view = views[id];
   const start = new T.Vector3(...view.eye);
   const focus = new T.Vector3(...view.target);
-  const center = new T.Vector3(0, [14, 19].includes(id) ? 1.5 : 4.9, 0);
-  const end = start.clone().sub(center);
-  if (!view.fov) end.set(0.01, 23, 0.05);
-  else if (id >= 3 && id <= 13)
-    end.set(start.x > 0 ? 11 : -11, 6, start.z > 0 ? 15 : -15);
-  else end.y = Math.max(4, end.y);
-  end
-    .setLength(Math.min(39, Math.max(end.length(), innerWidth < 650 ? 38 : 30)))
-    .add(center);
+  const interior = id >= 3 && id <= 13;
+  const gaze = focus.clone().sub(start).normalize();
+  const radius = interior ? 2.6 : Math.min(36, start.distanceTo(focus));
+  const center = start.clone().addScaledVector(gaze, radius);
+  const end = start.clone().addScaledVector(gaze, interior ? 0.035 : -0.06);
   const controls = new OrbitControls(camera, canvas);
   controls.enabled = false;
   controls.minDistance = 2;
   controls.maxDistance = 40;
-  controls.maxPolarAngle = Math.PI * 0.5;
+  controls.maxPolarAngle = Math.PI * 0.77;
   controls.enableDamping = true;
   controls.screenSpacePanning = true;
   controls.target.copy(center);
@@ -72,51 +70,65 @@ function viewer(canvas, house, id, motion, settings, still = false) {
     far: 55,
   });
   sun.shadow.mapSize.set(2048, 2048);
-  sun.shadow.normalBias = 0.018;
+  sun.shadow.normalBias = 0.028;
+  sun.shadow.bias = -0.00026;
+  sun.shadow.radius = 2.3;
   const sky = new T.HemisphereLight(0xfff6ea, 0xb5a493, 1.7);
   scene.add(sun, sky);
-  scene.background = new T.Color(0xefe9dd);
-  const ground = new T.Mesh(
-    new T.PlaneGeometry(180, 180),
-    new T.MeshStandardMaterial({ color: 0xe6ddcc }),
-  );
-  ground.rotation.x = -Math.PI / 2;
-  ground.position.y = -0.72;
-  ground.receiveShadow = true;
-  scene.add(ground);
+  const site = {
+    reference: { value: null },
+    projectionAtEntry: { value: new T.Matrix4() },
+    fidelity: { value: 0 },
+  };
+  const useSite = !still && [1, 2, 13, 14, 15, 16, 17, 18, 19, 20].includes(id);
+  let siteReady = false;
+  if (useSite) {
+    const photo = new T.TextureLoader().load(url(id), () => {
+      siteReady = true;
+      dirty = true;
+    });
+    photo.colorSpace = T.SRGBColorSpace;
+    site.reference.value = photo;
+
+    const anchor = new T.PerspectiveCamera(
+      view.fov || 31.64,
+      16 / 9,
+      0.035,
+      200,
+    );
+    anchor.position.copy(start);
+    anchor.up.set(...view.up);
+    anchor.lookAt(focus);
+    anchor.updateMatrixWorld();
+    site.projectionAtEntry.value.multiplyMatrices(
+      anchor.projectionMatrix,
+      anchor.matrixWorldInverse,
+    );
+  }
+  const disposeSurroundings = surroundings(scene, site);
+  const lighting = {
+    clay: { value: 0 },
+    detail: { value: 1 },
+    lampPower: { value: 1 },
+  };
   const parts = [];
   const model = house.clone();
   scene.add(model);
   model.traverse((mesh) => {
     if (!mesh.isMesh) return;
-    const [level, side] = mesh.name.split("_");
-    const mat = new T.MeshStandardMaterial({
-      vertexColors: true,
-      flatShading: true,
-      side: T.DoubleSide,
-      roughness: 0.9,
-    });
-    mat.onBeforeCompile = (shader) => {
-      shader.uniforms.clay = { value: 0 };
-      shader.uniforms.clay.value = Math.max(0, 1 - settings.current.grade);
-      mat.userData.shader = shader;
-      shader.fragmentShader =
-        "uniform float clay;\n" +
-        shader.fragmentShader.replace(
-          "#include <color_fragment>",
-          "#include <color_fragment>\ndiffuseColor.rgb=mix(diffuseColor.rgb,vec3(.91,.89,.83),clay);",
-        );
-    };
+    const [level, side, kind] = mesh.name.split("_");
+    const mat = materialFor(kind, lighting);
     mesh.material = mat;
     mesh.castShadow = mesh.receiveShadow = true;
     const outline = new T.LineSegments(
-      new T.EdgesGeometry(mesh.geometry, 32),
+      undefined,
       new T.LineBasicMaterial({
         color: 0x4a2e1f,
         transparent: true,
         depthWrite: false,
       }),
     );
+    outline.visible = false;
     mesh.add(outline);
     parts.push({
       mesh,
@@ -124,13 +136,14 @@ function viewer(canvas, house, id, motion, settings, still = false) {
       level,
       normal: sides[side] ? new T.Vector3(...sides[side]) : null,
       outline,
+      transmission: kind === "glass" ? 0.28 : kind === "veil" ? 0.23 : 1,
       fade: 1,
     });
   });
   let frame,
     dirty = true,
     previous = performance.now(),
-    started = previous,
+    started = null,
     finished = false;
   function resize() {
     renderer.setSize(innerWidth, innerHeight, false);
@@ -159,15 +172,28 @@ function viewer(canvas, house, id, motion, settings, still = false) {
     }
     const delta = Math.min(0.08, (now - previous) / 1000);
     previous = now;
-    const progress = motion ? 1 : Math.min(1, (now - started) / 1500);
-    const t = progress * progress * (3 - 2 * progress);
+    const progress = motion
+      ? 1
+      : started === null
+        ? 0
+        : T.MathUtils.clamp((now - started) / 1500, 0, 1);
+    const active = sceneId ?? id;
+    const saved = views[active];
+    const crop = Math.max(1, camera.aspect / (16 / 9));
+    const angle = saved.fov
+      ? Math.tan((saved.fov * Math.PI) / 360)
+      : saved.height / 60;
+    const entryFov =
+      (Math.atan(angle / (crop * (settings.current.zoom || 1))) * 360) /
+      Math.PI;
+
     if (still) {
       if (!dirty) return;
       view = views[sceneId];
       camera.position.set(...view.eye);
       camera.up.set(...view.up);
       camera.lookAt(...view.target);
-      camera.fov = view.fov || 31.64;
+      camera.fov = entryFov;
       camera.updateProjectionMatrix();
       if (!view.fov) {
         const h = view.height / 2,
@@ -178,19 +204,22 @@ function viewer(canvas, house, id, motion, settings, still = false) {
       renderer.clippingPlanes =
         sceneId === 16 ? [new T.Plane(new T.Vector3(1, 0, 0), 0)] : [];
     } else if (!finished) {
-      camera.position.lerpVectors(start, end, t);
+      // Resolve the photograph at its own pose before allowing any parallax.
+      const glide = T.MathUtils.smootherstep(progress, 0.42, 1);
+      camera.position.lerpVectors(start, end, glide);
       camera.up
         .set(...view.up)
-        .lerp(new T.Vector3(0, 1, 0), t)
+        .lerp(new T.Vector3(0, 1, 0), glide)
         .normalize();
-      camera.lookAt(direction.lerpVectors(focus, center, t));
-      camera.fov = T.MathUtils.lerp(
-        view.fov || (2 * Math.atan(view.height / 60) * 180) / Math.PI,
-        Math.max(42, 2 * Math.atan(0.31 / camera.aspect) * 180 / Math.PI),
-        t,
-      );
+      camera.lookAt(center);
+      camera.fov = entryFov;
       camera.updateProjectionMatrix();
-      canvas.style.opacity = Math.min(1, progress * 3);
+      if (id === 16 && !renderer.localClippingEnabled) {
+        const plane = new T.Plane(new T.Vector3(1, 0, 0), 0);
+        for (const part of parts) part.mat.clippingPlanes = [plane];
+        renderer.localClippingEnabled = true;
+      }
+      if (started === null) canvas.style.opacity = 0;
       dirty = true;
       if (progress === 1) {
         finished = true;
@@ -198,7 +227,8 @@ function viewer(canvas, house, id, motion, settings, still = false) {
         camera.up.set(0, 1, 0);
       }
     } else {
-      controls.target.clamp(minTarget, maxTarget);
+      if (controls.target.distanceTo(center) > 0.01)
+        controls.target.clamp(minTarget, maxTarget);
       controls.update();
       camera.position.y = Math.max(0.15, camera.position.y);
       // Keep orbit outside the roof volume, even during a rapid wheel gesture.
@@ -223,19 +253,21 @@ function viewer(canvas, house, id, motion, settings, still = false) {
     if (!dirty) return;
     dirty = false;
     direction.subVectors(camera.position, controls.target).normalize();
-    const above = direction.y > 0.55;
+    const above = direction.y > 0.68 && camera.position.y > 10;
     const insideRoof =
       Math.abs(camera.position.x) < 5.1 &&
       Math.abs(camera.position.z) < 8.1 &&
       camera.position.y < 11.4;
     const roofOpen = still
       ? level !== "both"
-      : level !== "both" || above || insideRoof;
+      : level !== "both" ||
+        (above && id !== 17) ||
+        (insideRoof && camera.position.y > 6.15);
     const strength = Math.max(0, Math.min(1, (grade - 1) / 2));
-    sun.intensity = (0.25 + 2 * strength) * 2 ** ev;
-    sun.color.setRGB(1 + 0.14 * heat, 0.89, 0.72 - 0.3 * heat);
-    sky.intensity = (2.75 - strength) * 2 ** ev;
-    scene.fog = grade > 3 ? new T.FogExp2(0xefe9dd, (grade - 3) * 0.015) : null;
+    lighting.clay.value = Math.max(0, 1 - grade);
+    lighting.detail.value = Math.min(1, Math.max(0, grade - 1));
+    lighting.lampPower.value = illuminate(active, sun, sky, ev, heat, strength);
+    scene.fog = new T.FogExp2(0xf0debe, 0.004 + Math.max(0, grade - 3) * 0.009);
     for (const part of parts) {
       const { level: floor, normal, mesh, mat, outline } = part;
       const hide =
@@ -243,30 +275,60 @@ function viewer(canvas, house, id, motion, settings, still = false) {
           ? roofOpen
           : level === "GF"
             ? floor === "upper"
-            : level === "2F" && floor === "ground";
+            : level === "2F" && floor === "ground" && active !== 20;
       const facing =
-        !still && normal && normal.dot(direction) > 0.37 && progress > 0.15;
+        !still &&
+        normal &&
+        normal.dot(direction) > 0.54 &&
+        finished &&
+        (level !== "both" ||
+          (camera.position.distanceTo(controls.target) < 10 && !insideRoof));
       const target = hide ? 0 : facing ? 0.16 : 1;
       const old = part.fade;
       const amount = motion || progress < 0.03 ? 1 : delta / 0.4;
       part.fade = T.MathUtils.clamp(target, old - amount, old + amount);
       if (part.fade !== target) dirty = true;
       mesh.visible = part.fade > 0;
-      mat.opacity = part.fade;
-      mat.transparent = part.fade < 1;
-      mat.depthWrite = part.fade === 1;
-      if (mesh.castShadow !== (target === 1)) {
-        mesh.castShadow = target === 1;
+      mat.opacity =
+        part.fade * T.MathUtils.lerp(1, part.transmission, Math.min(1, grade));
+      mat.transparent = mat.opacity < 1;
+      mat.depthWrite = !mat.transparent;
+      const casts = target === 1 && part.transmission === 1;
+      if (mesh.castShadow !== casts) {
+        mesh.castShadow = casts;
         renderer.shadowMap.needsUpdate = true;
       }
-      if (mat.userData.shader)
-        mat.userData.shader.uniforms.clay.value = Math.max(0, 1 - grade);
+      if (grade < 1 && !outline.geometry.attributes.position) {
+        outline.geometry.dispose();
+        outline.geometry = new T.EdgesGeometry(mesh.geometry, 32);
+      }
       outline.visible = grade < 1;
       outline.material.opacity = 0.46 * (1 - grade) * part.fade;
       mesh.receiveShadow = grade > 1;
-      mat.roughness = 1 - 0.25 * strength;
+    }
+    if (useSite && siteReady) {
+      const alignment = camera.getWorldDirection(direction).dot(gaze);
+      site.fidelity.value =
+        T.MathUtils.smoothstep(alignment, 0.977, 0.99998) *
+        (1 -
+          T.MathUtils.smoothstep(
+            camera.position.distanceTo(start),
+            0.11,
+            1.8,
+          )) *
+        Math.min(1, Math.max(0, grade - 2));
     }
     renderer.render(scene, camera);
+    if (started === null) {
+      started = performance.now();
+      if (!still) {
+        canvas.style.opacity = 1;
+        canvas.animate([{ opacity: 0 }, { opacity: 1 }], {
+          duration: motion ? 180 : 1250,
+          easing: "cubic-bezier(.35,0,.35,1)",
+        });
+      }
+    }
   }
   frame = requestAnimationFrame(render);
   return () => {
@@ -278,8 +340,8 @@ function viewer(canvas, house, id, motion, settings, still = false) {
       outline.material.dispose();
       outline.geometry.dispose();
     }
-    ground.geometry.dispose();
-    ground.material.dispose();
+    site.reference.value?.dispose();
+    disposeSurroundings();
     sun.shadow.dispose();
     renderer.dispose();
   };
@@ -325,7 +387,7 @@ export function ModelLayer({ id, grade, ev, heat, blend, clipPath }) {
     />
   );
 }
-export function Orbit({ id, motion, grade, ev, heat, t, close }) {
+export function Orbit({ id, zoom, motion, grade, ev, heat, t, close }) {
   const canvas = useRef(),
     settings = useRef(),
     back = useRef();
@@ -333,14 +395,24 @@ export function Orbit({ id, motion, grade, ev, heat, t, close }) {
     [14, 19].includes(id) ? "GF" : [15, 20].includes(id) ? "2F" : "both",
   );
   const [state, status] = useState("loading");
-  settings.current = { grade, ev, heat, level };
+  const leaving = useRef(false);
+  function goBack() {
+    if (leaving.current) return;
+    leaving.current = true;
+    const animation = canvas.current.parentElement.animate(
+      [{ opacity: 1 }, { opacity: 0 }],
+      { duration: motion ? 120 : 420, easing: "ease-in-out", fill: "forwards" },
+    );
+    animation.onfinish = close;
+  }
+  settings.current = { grade, ev, heat, level, zoom };
   useEffect(() => {
     let active = true,
       dispose;
     back.current.focus({ preventScroll: true });
     function escape(event) {
       if (event.key === "Escape" && !document.querySelector("dialog[open]"))
-        close();
+        goBack();
     }
     window.addEventListener("keydown", escape);
     getHouse()
@@ -366,7 +438,7 @@ export function Orbit({ id, motion, grade, ev, heat, t, close }) {
         aria-label={t("Orbit the Ban Aphay house", "ໝຸນເບິ່ງເຮືອນບ້ານອາໄພ")}
       />
       <div className="orbitBar">
-        <button ref={back} onClick={close}>
+        <button ref={back} onClick={goBack}>
           ← {t("Back", "ກັບ")}
         </button>
         {["GF", "2F", "both"].map((n) => (
@@ -381,7 +453,9 @@ export function Orbit({ id, motion, grade, ev, heat, t, close }) {
           : state === "loading"
             ? t("Loading house…", "ກຳລັງໂຫຼດ…")
             : t(
-                innerWidth < 650 ? "Drag to rotate · Pinch to zoom" : "Drag to rotate · Scroll or pinch to zoom · Right-drag to pan",
+                innerWidth < 650
+                  ? "Drag to rotate · Pinch to zoom"
+                  : "Drag to rotate · Scroll or pinch to zoom · Right-drag to pan",
                 "ລາກເພື່ອໝຸນ · ເລື່ອນເພື່ອຊູມ · ລາກປຸ່ມຂວາເພື່ອຍ້າຍ",
               )}
       </div>
