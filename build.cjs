@@ -20,6 +20,7 @@ for (const [font, variant] of [
 esbuild.buildSync({
   entryPoints: ["app.jsx"],
   bundle: true,
+  define: { "import.meta.url": "document.baseURI" },
   minify: true,
   outfile: "./story.js",
 });

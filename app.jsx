@@ -1,3 +1,4 @@
+import { Orbit, preload, ModelLayer } from "./orbit";
 import React, { useEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import Lenis from "lenis";
@@ -198,6 +199,15 @@ function App() {
     t = (a, b) => (isLao ? b : a);
   const labels = t(english, local),
     titles = t(names, lao);
+  const [orbit, enter] = useState(false);
+  const entry = useRef();
+  useEffect(() => {
+    preload();
+  }, []);
+  function leave() {
+    enter(false);
+    requestAnimationFrame(() => entry.current?.focus({ preventScroll: true }));
+  }
   const [mode, open] = useState(""),
     [panel, toggle] = useState(false),
     [pos, move] = useState(0),
@@ -243,6 +253,7 @@ function App() {
   );
   const gradeName = levels[Math.round(grade)];
   function go(index) {
+    enter(false);
     open("");
     scroll.current.start();
     const target = phone
@@ -293,9 +304,10 @@ function App() {
       scroll.current.stop();
     } else {
       dialog.current.close();
-      scroll.current.start();
+      if (orbit) scroll.current.stop();
+      else scroll.current.start();
     }
-  }, [mode]);
+  }, [mode, orbit, phone, motion]);
   useEffect(() => {
     document.documentElement.lang = isLao ? "lo" : "en";
   }, [isLao]);
@@ -324,7 +336,7 @@ function App() {
   const zoom = fixed ? 1 : 1.018 + (i === 0 ? 0.12 : 0.04) * f * (1 - blend);
   const pins = id === 14 ? groundPins : roomPins;
   useEffect(() => {
-    if (phone) return;
+    if (phone || orbit) return;
     if (
       draw.current?.canvas !== canvas.current &&
       canvas.current.getContext("webgl2")
@@ -377,8 +389,9 @@ function App() {
       : "";
   return (
     <main
+      className={orbit ? "exploring" : ""}
       onPointerMove={(e) => {
-        if (e.pointerType === "mouse")
+        if (!orbit && grade >= 2 && e.pointerType === "mouse")
           point([
             (e.clientX * 2) / innerWidth - 1,
             (e.clientY * 2) / innerHeight - 1,
@@ -426,6 +439,29 @@ function App() {
           )}
           <canvas ref={canvas} />
         </div>
+      )}
+      {grade < 3 && !orbit && (
+        <>
+          <ModelLayer
+            {...{ id, grade, ev, heat }}
+            blend={0}
+            clipPath={cut ? "inset(" + split + "% 0 0)" : undefined}
+          />
+          {!cut && i < 24 && !phone && (
+            <ModelLayer
+              id={scenes[i + 1]}
+              {...{ grade, ev, heat }}
+              blend={1 - blend}
+            />
+          )}
+          {cut && (
+            <ModelLayer
+              id={20}
+              {...{ grade, ev, heat, blend }}
+              clipPath={"inset(0 0 " + (100 - split) + "% 0)"}
+            />
+          )}
+        </>
       )}
       <div className="shade" />
       {compare && (
@@ -491,6 +527,29 @@ function App() {
             </button>
           ))}
         </div>
+      )}
+      {orbit && (
+        <Orbit
+          id={cut && split > 50 ? 20 : blend > 0.5 ? scenes[i + 1] : id}
+          motion={motion}
+          grade={grade}
+          ev={ev}
+          heat={heat}
+          t={t}
+          close={leave}
+        />
+      )}
+      {!orbit && (
+        <button
+          className="enter"
+          ref={entry}
+          onClick={() => {
+            toggle(false);
+            enter(true);
+          }}
+        >
+          3D
+        </button>
       )}
       <header>
         <button className="brand" onClick={() => go(0)}>
@@ -619,7 +678,7 @@ function App() {
         </button>
         <div className="location">LUANG PRABANG, LAOS</div>
         <div className="controls">
-          {showTime && (
+          {showTime && !orbit && (
             <div className="time">
               {[5600, 3500, 2700].map((k, j) => (
                 <button

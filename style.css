@@ -664,3 +664,159 @@ select {
     scroll-behavior: auto;
   }
 }
+
+.enter {
+  position: fixed;
+  right: var(--edge);
+  top: 50%;
+  transform: translateY(-50%);
+  width: 52px;
+  height: 52px;
+  border: 1px solid #f0d6a4;
+  background: #b08d57;
+  color: #211409;
+  font-size: 16px;
+  letter-spacing: 0.06em;
+}
+.enter:hover,
+.orbitBar button:hover {
+  color: #fff;
+  background: #2f3e5c;
+}
+.orbit {
+  position: fixed;
+  inset: 0;
+  z-index: 3;
+  touch-action: none;
+}
+.orbit canvas {
+  opacity: 0;
+  pointer-events: auto;
+  cursor: grab;
+  touch-action: none;
+}
+.orbit canvas:active {
+  cursor: grabbing;
+}
+.orbitBar,
+.hint {
+  position: absolute;
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  color: var(--teak);
+  background: #f2efe8ee;
+  border: 1px solid var(--brass);
+}
+.orbitBar {
+  top: 4vh;
+  min-height: 52px;
+}
+.orbitBar button {
+  padding: 0 18px;
+  min-width: 52px;
+  white-space: nowrap;
+}
+.orbitBar button:first-child {
+  border-right: 1px solid var(--brass);
+}
+.orbitBar button[aria-pressed="true"] {
+  background: var(--teak);
+  color: var(--paper);
+}
+.hint {
+  bottom: 14vh;
+  padding: 8px 14px;
+  font:
+    12px/1.5 Mono,
+    Lao;
+  text-align: center;
+  pointer-events: none;
+}
+.exploring header,
+.exploring footer {
+  z-index: 4;
+  color: var(--teak);
+}
+.exploring header {
+  padding: 6px 0;
+}
+.exploring .scroll {
+  visibility: hidden;
+}
+.exploring .hint {
+  bottom: 5vh;
+  left: 4vw;
+  transform: none;
+  background: #f2efe8dc;
+  border: none;
+}
+@media (min-width: 761px) and (max-width: 1130px) {
+  .exploring .brand span,
+  .exploring .lang {
+    display: none;
+  }
+}
+.exploring .outline,
+.exploring .scroll span {
+  border-color: var(--brass);
+}
+.exploring .controls,
+.exploring .scroll {
+  background: var(--paper);
+  padding: 4px 10px;
+}
+.exploring .scale span,
+.exploring button:hover {
+  color: #836333;
+}
+.exploring .track i,
+.exploring .track input::-webkit-slider-thumb {
+  background: var(--teak);
+}
+.exploring .track:before {
+  border-color: var(--brass);
+}
+.exploring .location,
+.exploring nav,
+.exploring .caption,
+.exploring .pins,
+.exploring .wipe,
+.exploring .tag,
+.exploring .hero {
+  display: none;
+}
+@media (max-width: 760px) {
+  .enter {
+    right: 4vw;
+    width: 44px;
+    height: 44px;
+    top: 19vh;
+  }
+  .exploring header {
+    padding: 4px;
+  }
+  .orbitBar {
+    top: 13vh;
+  }
+  .exploring .hint {
+    width: 90vw;
+    justify-content: center;
+    bottom: 12vh;
+  }
+  .exploring .brand span {
+    display: none;
+  }
+  .orbitBar button {
+    padding: 0 12px;
+  }
+}
+@media (max-height: 550px) {
+  .orbitBar {
+    top: 21vh;
+  }
+  .hint {
+    display: none;
+  }
+}
